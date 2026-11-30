@@ -25,14 +25,13 @@ export default function NewListingPage() {
   const signOut = useSignOut()
   const account = useApiResource('/auth/me')
 
-  if (!account.data?.is_owner) {
+  if (account.data && !account.data.is_owner) {
     return (
       <div className={styles.page}>
         <Navbar accountResource={account} />
         <main className={styles.main}>
-          {account.loading && <p role="status">Loading your account…</p>}
-          {account.error && <p role="alert">{account.error.message}</p>}
-          {account.data && <Link to="/host">Become a host to list parking</Link>}
+          <p>You need to be a host to list parking.</p>
+          <Link to="/host">Become a host</Link>
         </main>
       </div>
     )

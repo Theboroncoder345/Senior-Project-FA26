@@ -10,6 +10,14 @@ import { DEFAULT_PARKING_FILTERS, hasMapbox, parkingLocation, parkingSpotsPath }
 import { useApiResource } from '../api/useApiResource'
 import styles from './HomePage.module.css'
 
+const MOCK_LISTINGS = [
+  { id: 1, title: 'Private Driveway — Downtown',   address: '142 Main St, Springfield',    price: 8,  parking_type: 'Driveway', available: true },
+  { id: 2, title: 'Covered Spot Near Stadium',      address: '88 Park Ave, Springfield',    price: 12, parking_type: 'Covered',  available: true },
+  { id: 4, title: 'Quiet Residential Driveway',     address: '17 Oak Lane, Springfield',    price: 6,  parking_type: 'Driveway', available: true },
+  { id: 5, title: 'Garage Spot — Midtown',          address: '500 Commerce Dr, Springfield',price: 15, parking_type: 'Garage',   available: true },
+  { id: 6, title: 'Driveway Near University',       address: '23 College Rd, Springfield',  price: 7,  parking_type: 'Driveway', available: true },
+]
+
 const ParkingMap = lazy(() => import('../ParkingMap'))
 
 export default function HomePage() {
@@ -35,7 +43,9 @@ export default function HomePage() {
   const query = search.trim().toLowerCase()
   const maxDistance = Number(filters.maxDistance)
 
-  const filtered = useMemo(() => (listings.data ?? [])
+  const listingSource = listings.data ?? (listings.error ? MOCK_LISTINGS : [])
+
+  const filtered = useMemo(() => listingSource
     .map(spot => ({
       ...spot,
       distance: destination && parkingLocation(spot)
@@ -49,7 +59,7 @@ export default function HomePage() {
     .sort((a, b) => {
       if (destination) return a.distance - b.distance
       return filters.sortBy === 'price' ? a.price - b.price : 0
-    }), [listings.data, destination, maxDistance, query, filters.sortBy])
+    }), [listingSource, destination, maxDistance, query, filters.sortBy])
   const mapped = useMemo(() => filtered.filter(parkingLocation), [filtered])
 
   function updateSearch(value) {
@@ -134,8 +144,10 @@ export default function HomePage() {
         )}
 
         {listings.loading && <p role="status">Loading parking spots…</p>}
-        {listings.error && (
-          <p role="alert">{listings.error.message} <button type="button" onClick={listings.reload}>Try again</button></p>
+        {listings.error && import.meta.env.DEV && (
+          <p style={{textAlign:'center', color:'#94a3b8', fontSize:'0.85rem', marginBottom:'8px'}}>
+            Backend offline — showing demo listings
+          </p>
         )}
 
         {favorites.error && <p role="alert">{favorites.error} <button onClick={favorites.reload}>Try again</button></p>}

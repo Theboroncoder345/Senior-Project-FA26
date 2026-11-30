@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApiResource, useSignOut } from '../api/useApiResource'
+import { hasAccessToken } from '../api/client'
 import styles from './Navbar.module.css'
 
 export default function Navbar({ accountResource }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const localAccount = useApiResource(accountResource ? null : '/auth/me')
+  const localAccount = useApiResource(accountResource ? null : (hasAccessToken() ? '/auth/me' : null))
   const { data: account, error: accountError } = accountResource ?? localAccount
   const signOut = useSignOut()
 
@@ -26,7 +27,7 @@ export default function Navbar({ accountResource }) {
         {/* Center links */}
         <div className={styles.links}>
           <Link to="/home" className={styles.link}>Find Parking</Link>
-          <Link to={account?.is_owner ? "/listings/new" : "/host"} className={styles.link}>List Your Space</Link>
+          <Link to="/listings/new" className={styles.link}>List Your Space</Link>
           <Link to="/bookings" className={styles.link}>My Bookings</Link>
         </div>
 

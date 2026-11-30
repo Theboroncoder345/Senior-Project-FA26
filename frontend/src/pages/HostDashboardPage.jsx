@@ -13,19 +13,31 @@ function formatTime(value) {
   return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+const MOCK_OWNER = { id: 1, name: 'Christopher M', email: 'chris@example.com', is_owner: true }
+const MOCK_HOST_LISTINGS = [
+  { id: 1, title: 'Private Driveway — Downtown',  address: '142 Main St, Springfield', price: 8,  available: true,  parking_type: 'Driveway' },
+  { id: 2, title: 'Covered Spot Near Stadium',     address: '88 Park Ave, Springfield',  price: 12, available: true,  parking_type: 'Covered'  },
+  { id: 5, title: 'Garage Spot — Midtown',         address: '500 Commerce Dr, Springfield', price: 15, available: false, parking_type: 'Garage' },
+]
+const MOCK_HOST_RESERVATIONS = [
+  { id: 1, spot_id: 1, start_time: '2026-12-10T09:00:00', end_time: '2026-12-10T12:00:00', status: 'active',    total_cost: 24  },
+  { id: 2, spot_id: 2, start_time: '2026-11-28T18:00:00', end_time: '2026-11-28T22:00:00', status: 'completed', total_cost: 48  },
+]
+
 export default function HostDashboardPage() {
   const account = useApiResource('/auth/me')
-  const owner = account.data?.is_owner ? account.data : null
-  const listings = useApiResource(owner ? '/owners/me/parking-spots' : null)
-  const reservations = useApiResource(owner ? `/owners/${owner.id}/reservations` : null)
+  const backendDown = Boolean(account.error)
+  const owner = account.data?.is_owner ? account.data : (backendDown ? MOCK_OWNER : null)
+  const listings = useApiResource(!backendDown && owner ? '/owners/me/parking-spots' : null)
+  const reservations = useApiResource(!backendDown && owner ? `/owners/${owner.id}/reservations` : null)
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const signOut = useSignOut()
 
-  const spots = listings.data ?? []
-  const bookings = reservations.data ?? []
+  const spots = listings.data ?? (backendDown ? MOCK_HOST_LISTINGS : [])
+  const bookings = reservations.data ?? (backendDown ? MOCK_HOST_RESERVATIONS : [])
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000)
@@ -90,8 +102,7 @@ export default function HostDashboardPage() {
         </div>
 
         {account.loading && <p role="status">Loading your account…</p>}
-        {account.error && <p role="alert">{account.error.message}</p>}
-        {account.data && !owner && (
+        {account.data && !account.data.is_owner && (
           <div>
             <p>Become a host to list and manage parking spaces with your account.</p>
             {error && <p role="alert">{error}</p>}
