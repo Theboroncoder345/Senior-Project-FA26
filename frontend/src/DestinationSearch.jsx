@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { mapboxAccessToken } from './parkingApi'
-import { listingAddresses } from './api/listingAddresses'
+import { confirmListingAddress, listingAddresses } from './api/listingAddresses'
 import styles from './DestinationSearch.module.css'
 
 const MIN_QUERY_LENGTH = 3
-const DEBOUNCE_MS = 300
+const DEBOUNCE_MS = 500
 const SEARCH_BOX_URL = 'https://api.mapbox.com/search/searchbox/v1'
 
 async function searchBox(path, sessionToken, signal, params = {}) {
@@ -24,7 +24,9 @@ export default function DestinationSearch({
   const listId = useId()
   const root = useRef(null)
   const retrieval = useRef(null)
-  const [sessionToken, setSessionToken] = useState(() => crypto.randomUUID())
+  const session = useRef(null)
+  const confirmed = useRef(null)
+  const [addressChoice, setAddressChoice] = useState(null)
   const [input, setInput] = useState('')
   const query = value ?? input
   const [selected, setSelected] = useState(() => Boolean(value))
@@ -36,21 +38,29 @@ export default function DestinationSearch({
 
   const searchQuery = selected ? '' : query.trim()
   const eligible = searchQuery.length >= MIN_QUERY_LENGTH
-  const popupOpen = open && eligible && !resolving
+  const popupOpen = open && eligible && !resolving && !addressChoice
   const current = result?.query === searchQuery ? result : null
   const suggestions = current?.suggestions ?? []
   const hasOptions = popupOpen && suggestions.length > 0
 
   useEffect(() => {
-    if (!open || !eligible || resolving || current) return
+    if (!popupOpen || current) return
     const controller = new AbortController()
     const timeout = setTimeout(async () => {
       try {
-        const suggestions = listingAddress
-          ? await listingAddresses(searchQuery, mapboxAccessToken, controller.signal)
-          : (await searchBox('suggest', sessionToken, controller.signal, {
-              q: searchQuery, limit: '5',
-            })).suggestions ?? []
+        let suggestions
+        if (listingAddress) {
+          suggestions = await listingAddresses(searchQuery, mapboxAccessToken, controller.signal)
+        } else {
+          const now = Date.now()
+          if (!session.current || now - session.current.started >= 180000 || session.current.count >= 49) {
+            session.current = { token: crypto.randomUUID(), started: now, count: 0 }
+          }
+          session.current.count += 1
+          const { token, started } = session.current
+          const data = await searchBox('suggest', token, controller.signal, { q: searchQuery, limit: '5' })
+          suggestions = (data.suggestions ?? []).map(suggestion => ({ ...suggestion, token, started }))
+        }
         if (!controller.signal.aborted) {
           setResult({ query: searchQuery, suggestions })
         }
@@ -64,7 +74,7 @@ export default function DestinationSearch({
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [open, eligible, resolving, current, searchQuery, sessionToken, listingAddress])
+  }, [popupOpen, current, searchQuery, listingAddress])
 
   useEffect(() => {
     function handleOutside(event) {
@@ -94,6 +104,8 @@ export default function DestinationSearch({
 
   function changeQuery(value) {
     retrieval.current?.abort()
+    retrieval.current = null
+    setAddressChoice(null)
     if (!listingAddress) setInput(value)
     setSelected(false)
     setResolving(false)
@@ -107,12 +119,16 @@ export default function DestinationSearch({
   async function selectDestination(suggestion) {
     if (listingAddress) {
       close()
-      setSelected(true)
-      setResult(null)
-      onSelect(suggestion)
+      setAddressChoice(suggestion)
+      setSelectionError('')
       return
     }
 
+    if (Date.now() - suggestion.started >= 180000) {
+      setResult(null)
+      setSelectionError('Search session refreshed. Select a new suggestion.')
+      return
+    }
     retrieval.current?.abort()
     const controller = new AbortController()
     retrieval.current = controller
@@ -120,9 +136,10 @@ export default function DestinationSearch({
     setResolving(true)
     setSelectionError('')
 
+    session.current = null
     try {
       const data = await searchBox(
-        `retrieve/${encodeURIComponent(suggestion.mapbox_id)}`, sessionToken, controller.signal,
+        `retrieve/${encodeURIComponent(suggestion.mapbox_id)}`, suggestion.token, controller.signal,
       )
       if (controller.signal.aborted) return
       const feature = data.features?.[0]
@@ -134,11 +151,34 @@ export default function DestinationSearch({
       setInput(suggestion.feature_type === 'address' ? address : suggestion.name)
       setSelected(true)
       setResult(null)
-      setSessionToken(crypto.randomUUID())
       onSelect({ name: suggestion.name, address, latitude, longitude })
     } catch {
       if (!controller.signal.aborted) setSelectionError('Could not select that location. Please try again.')
     } finally {
+      if (!controller.signal.aborted) setResolving(false)
+    }
+  }
+
+  async function confirmAddress() {
+    if (!addressChoice || retrieval.current) return
+    const controller = new AbortController()
+    retrieval.current = controller
+    setResolving(true)
+    setSelectionError('')
+    try {
+      const address = confirmed.current?.mapbox_id === addressChoice.mapbox_id
+        ? confirmed.current
+        : await confirmListingAddress(addressChoice, mapboxAccessToken, controller.signal)
+      if (controller.signal.aborted) return
+      confirmed.current = address
+      setSelected(true)
+      setAddressChoice(null)
+      setResult(null)
+      onSelect(address)
+    } catch {
+      if (!controller.signal.aborted) setSelectionError('Could not confirm that address. Try again or enter it manually.')
+    } finally {
+      if (retrieval.current === controller) retrieval.current = null
       if (!controller.signal.aborted) setResolving(false)
     }
   }
@@ -215,6 +255,16 @@ export default function DestinationSearch({
               {current ? current.error ?? (listingAddress ? 'No addresses found' : 'No locations found') : 'Searching…'}
             </p>
           )}
+        </div>
+      )}
+      {addressChoice && (
+        <div>
+          <p>{addressChoice.address}</p>
+          <button type="button" disabled={resolving} onClick={confirmAddress}>Confirm address</button>
+          <button type="button" disabled={resolving} onClick={() => {
+            setAddressChoice(null)
+            setSelectionError('')
+          }}>Use manual address</button>
         </div>
       )}
       {resolving && <p className={styles.status} role="status">Loading location…</p>}

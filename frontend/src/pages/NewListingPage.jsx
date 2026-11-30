@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import ParkingTypeField from '../components/ParkingTypeField'
 import ListingAddressInput from '../components/ListingAddressInput'
 import Navbar from '../components/Navbar'
 import PhotoEditor from '../components/PhotoEditor'
 import AmenityPicker from '../components/AmenityPicker'
 import { apiRequest } from '../api/client'
-import { useApiResource, useSignOut } from '../api/useApiResource'
+import { useSignOut } from '../api/useApiResource'
 import styles from './NewListingPage.module.css'
 
 const EMPTY_LISTING = {
   address: '', price: '', description: '', latitude: '', longitude: '',
-  title: '', parkingType: '', photos: [], amenities: [],
+  title: '', parkingType: '', customParkingType: false, photos: [], amenities: [],
 }
 
 export default function NewListingPage() {
@@ -23,7 +24,7 @@ export default function NewListingPage() {
   const [uploading, setUploading] = useState(false)
   const [errors, setErrors] = useState({})
   const signOut = useSignOut()
-  const account = useApiResource('/auth/me')
+  const account = useOutletContext()
 
   if (account.data && !account.data.is_owner) {
     return (
@@ -44,6 +45,7 @@ export default function NewListingPage() {
     const errs = {}
     if (step === 1) {
       if (!form.address.trim()) errs.address = 'Address is required'
+      if (form.customParkingType && !form.parkingType.trim()) errs.parkingType = 'Enter a custom parking type.'
       if (!form.title.trim()) errs.title = 'Listing title is required'
       if (form.latitude || form.longitude) {
         const latitude = Number(form.latitude)
@@ -185,11 +187,10 @@ export default function NewListingPage() {
                   <input className={styles.input} maxLength={100} required value={form.title} onChange={update('title')} />
                   {errors.title && <span className={styles.error} role="alert">{errors.title}</span>}
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.label}>Parking type (optional)</span>
-                  <input className={styles.input} maxLength={60} placeholder="Driveway, garage, or lot"
-                    value={form.parkingType} onChange={update('parkingType')} />
-                </label>
+                <ParkingTypeField className={styles.field} labelClassName={styles.label} inputClassName={styles.input}
+                  initialValue={form.parkingType} initialOther={form.customParkingType}
+                  onChange={(parkingType, customParkingType) => setForm(previous => ({ ...previous, parkingType, customParkingType }))} />
+                {errors.parkingType && <p role="alert">{errors.parkingType}</p>}
 
                 <details className={styles.field}>
                   <summary>Map coordinates (optional)</summary>

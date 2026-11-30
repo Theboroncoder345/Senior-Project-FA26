@@ -37,6 +37,7 @@ function ListingDetail({ id }) {
           {resource.loading
             ? <p role="status">Loading listing…</p>
             : <h2 role="alert">{resource.error?.status === 404 ? 'Listing not found' : resource.error?.message}</h2>}
+          {resource.error && <button onClick={resource.reload}>Try again</button>}
           <button className={styles.backBtn} onClick={() => navigate('/home')}>← Back to listings</button>
         </div>
       </div>
@@ -56,8 +57,8 @@ function ListingDetail({ id }) {
       setBookingError('Choose a date and an end time after the start time.')
       return
     }
-    if (end <= new Date()) {
-      setBookingError('Choose a reservation that ends in the future.')
+    if (start <= new Date()) {
+      setBookingError('Choose a reservation that starts in the future.')
       return
     }
     setSubmitting(true)

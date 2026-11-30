@@ -113,21 +113,96 @@ set `VITE_API_BASE_URL` or enable maps and destination suggestions with a public
 `VITE_MAPBOX_ACCESS_TOKEN`. FastAPI allows the browser origin
 `http://localhost:5173` by default.
 
+### Presentation startup and preflight
+
+1. Start your PostgreSQL service and export the local `DATABASE_URL` as shown
+   above. Run `python -m backend.db.session` to check connectivity. Fresh
+   databases use `database/schema.sql`. For an existing database, verify
+   migrations 001 and 002 before the demo. Read-only checks in `psql` against
+   the same database should succeed:
+
+   ```sql
+   SELECT title, parking_type, photo_urls, amenities FROM public.parking_spots LIMIT 1;
+   SELECT status FROM public.reservations LIMIT 1;
+   SELECT to_regclass('public.favorites') AS favorites,
+          EXISTS (SELECT FROM pg_constraint
+                   WHERE conrelid = 'public.reservations'::regclass
+                     AND conname = 'reservations_no_overlap'
+                     AND pg_get_constraintdef(oid) LIKE '%active%') AS active_overlap_constraint;
+   ```
+
+   Expect `favorites` and `t` in the last row. Apply missing migrations using
+   the database guide. Keep existing data and uploads.
+2. Start FastAPI with one worker and no reload for the presentation. In the
+   same shell as the database configuration, run:
+
+   ```sh
+   export PARKSHARE_UPLOAD_DIR="$PWD/backend/uploads"
+   mkdir -p "$PARKSHARE_UPLOAD_DIR"
+   test -w "$PARKSHARE_UPLOAD_DIR"
+   export CORS_ORIGINS=http://localhost:5173
+   python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
+   ```
+
+3. Confirm FastAPI, real listings, and CORS from another terminal:
+
+   ```sh
+   curl -fsS http://127.0.0.1:8000/
+   curl -fsS 'http://127.0.0.1:8000/parking-spots?available=true'
+   curl -fsSi -X OPTIONS http://127.0.0.1:8000/users/me/favorites \
+     -H 'Origin: http://localhost:5173' \
+     -H 'Access-Control-Request-Method: PUT' \
+     -H 'Access-Control-Request-Headers: authorization,content-type'
+   ```
+
+   Expect real listing records and `access-control-allow-origin:
+   http://localhost:5173`. An empty listing result is valid until data is added.
+4. Build and serve the frontend on that exact origin. For a no-Mapbox rehearsal:
+
+   ```sh
+   cd frontend
+   npm ci
+   VITE_API_BASE_URL=http://127.0.0.1:8000 VITE_MAPBOX_ENABLED=false npm run build
+   npm run preview -- --host localhost --port 5173 --strictPort
+   ```
+
+   Sign in, open **Saved parking**, and confirm it shows a list or its empty
+   state. In browser Network, confirm the request went to the configured API
+   and returned 200. Confirm an uploaded image opens from that same API.
+   For the live map, rebuild with `VITE_MAPBOX_ENABLED=true` and the public
+   token configured locally. The map-free build supports all booking and host
+   operations, text search, and manual listing coordinates.
+
+### Repeatable demo-data setup
+
+1. Run the additive, rerunnable [classroom seed](database/README.md#load-the-classroom-marketplace)
+   against the intended database. On a local PostgreSQL connection configured
+   for the same database, run `psql -v ON_ERROR_STOP=1 -f database/demo_seed.sql`
+   from the repository root. This adds nearby fictional locations and preserves
+   existing listings.
+2. Register two unique accounts through Signup with locally chosen passwords.
+   Check **I want to list parking** for the host, or promote them through Host
+   Dashboard after signing in. Keep those credentials off Git. Reuse the
+   accounts for the presentation.
+3. As the host, create and publish one listing titled **Demo: Holmdel Driveway**.
+   Use the manual address **Fictional classroom space, PNC Bank Arts Center area**
+   and illustrative coordinates **40.3899, -74.1822**. Include a fictional-only
+   description, choose Driveway and an amenity, and upload
+   `frontend/public/demo-assets/driveway.jpg`. This gives your host an editable
+   listing alongside the seeded search results.
+4. Choose a two-hour window starting the next day in the presentation computer's
+   local time zone. Before each rehearsal, choose a fresh future window or
+   cancel the previous rehearsal booking through My Bookings. Preserve
+   reservation history and leave the existing database intact.
+
 ### Demo walkthrough
 
-1. Sign up as a host by checking **I want to list parking**, or sign in with an
-   existing account and select **Become a host** on the Host Dashboard.
-2. Publish a listing near PNC Bank Arts Center in Holmdel, NJ. Enter coordinates
-   for your own demo parking spot. Add a title, parking type, and up to five
-   photos using **Upload Photos** and **Add Image URL** in any combination.
-   Select amenities and describe access instructions and vehicle restrictions.
-3. Sign out, create a renter account, search for `pnc`, and select **PNC Bank Arts
-   Center**. Choose a start and end time. Open a result or a map marker and reserve
-   the spot with the prefilled interval. Use **My Bookings** to view or cancel it.
-4. Sign back in as the host to see the reservation and its stored booking value.
-   Edit the listing, pause or unpause it, and try deleting it while a reservation
-   exists. Cancel from the renter account to free the time slot and show the
-   booking in the Cancelled tab. Pause listings with retained booking history.
+Sign in as the renter, search for `PNC`, filter by time, and open your demo
+listing. Show its photo and amenities, save it, and book the selected interval.
+Search again for the same interval to show it is unavailable. Cancel through
+My Bookings and confirm the window reopens and the cancelled booking appears
+on Profile. Sign in as host, show the retained reservation, edit the listing,
+pause and unpause it, and demonstrate the deletion restriction.
 
 PostgreSQL filters reservation overlaps. Adjacent windows are available, and
 booking creation still checks for conflicts in the database. The browser sorts
@@ -141,7 +216,7 @@ See [classroom photo uploads](database/README.md#classroom-photo-uploads)
 for format and storage limits. Use the heart to save parking and open
 **Saved parking** from the account menu.
 
-My Bookings groups reservations into Upcoming, Past, and Cancelled. The host
+My Bookings groups reservations into Upcoming, In progress, Completed, and Cancelled. The host
 dashboard shows booking value based on stored reservation totals, excluding
 cancelled reservations.
 
@@ -150,6 +225,7 @@ cancelled reservations.
 From `frontend/`:
 
 ```sh
+npm test
 npm run lint
 npm run build
 ```
@@ -169,8 +245,7 @@ Use FastAPI's `/docs` page for the complete endpoint schemas.
 - Do not commit virtual environments, `node_modules`, build output, Python/test
   caches, `.DS_Store`, or `.env` files. The root `.gitignore` covers these items;
   install dependencies locally after cloning.
-- The switch uses the current PostgreSQL schema. Records from earlier in-memory
-  runs have no migration path in this change.
+- The API uses PostgreSQL for all marketplace records. Bearer sessions remain process-local.
 - Review the security limitations in the authentication guide before public
   deployment; adding PostgreSQL alone will not address them.
 

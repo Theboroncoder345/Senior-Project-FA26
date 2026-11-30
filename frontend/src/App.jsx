@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import HomePage from './pages/HomePage'
@@ -9,6 +9,26 @@ import HostDashboardPage from './pages/HostDashboardPage'
 import NewListingPage from './pages/NewListingPage'
 import SavedPage from './pages/SavedPage'
 import ProfilePage from './pages/ProfilePage'
+import Navbar from './components/Navbar'
+import { hasAccessToken } from './api/client'
+import { useApiResource } from './api/useApiResource'
+
+function ProtectedRoutes() {
+  const signedIn = hasAccessToken()
+  const account = useApiResource(signedIn ? '/auth/me' : null)
+  if (!signedIn) return <Navigate to="/login" replace />
+  if (account.loading || account.error) return (
+    <>
+      <Navbar accountResource={account} />
+      <main>
+        {account.loading
+          ? <p role="status">Loading your account…</p>
+          : <p role="alert">{account.error.message} <button onClick={account.reload}>Try again</button></p>}
+      </main>
+    </>
+  )
+  return <Outlet context={account} />
+}
 
 function App() {
   return (
@@ -18,11 +38,13 @@ function App() {
       <Route path="/forgot-password"  element={<ForgotPasswordPage />} />
       <Route path="/home"             element={<HomePage />} />
       <Route path="/listing/:id"      element={<ListingPage />} />
-      <Route path="/bookings"         element={<BookingsPage />} />
-      <Route path="/saved"            element={<SavedPage />} />
-      <Route path="/profile"          element={<ProfilePage />} />
-      <Route path="/host"             element={<HostDashboardPage />} />
-      <Route path="/listings/new"     element={<NewListingPage />} />
+      <Route element={<ProtectedRoutes />}>
+        <Route path="/bookings"         element={<BookingsPage />} />
+        <Route path="/saved"            element={<SavedPage />} />
+        <Route path="/profile"          element={<ProfilePage />} />
+        <Route path="/host"             element={<HostDashboardPage />} />
+        <Route path="/listings/new"     element={<NewListingPage />} />
+      </Route>
       <Route path="*"                 element={<Navigate to="/login" replace />} />
     </Routes>
   )

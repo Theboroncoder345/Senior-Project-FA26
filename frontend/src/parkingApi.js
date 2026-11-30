@@ -1,6 +1,6 @@
 export const mapboxAccessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim()
   || import.meta.env.VITE_MAPBOX_TOKEN?.trim()
-export const hasMapbox = Boolean(mapboxAccessToken)
+export const hasMapbox = import.meta.env.VITE_MAPBOX_ENABLED !== 'false' && Boolean(mapboxAccessToken)
 
 export function parkingLocation(spot) {
   return Number.isFinite(spot?.latitude) && Number.isFinite(spot?.longitude)

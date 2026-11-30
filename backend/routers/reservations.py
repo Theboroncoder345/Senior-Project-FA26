@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from typing import Annotated
 
@@ -82,6 +83,8 @@ def create_reservation(
         # Serialize writes for this listing so the price and availability stay
         # stable through insertion. The exclusion constraint decides overlaps.
         spot = require_spot(records.get("parking_spots", reservation.spot_id, lock=True))
+        if start <= datetime.now(timezone.utc):
+            raise HTTPException(422, "Choose a reservation that starts in the future")
         if not spot["available"]:
             raise HTTPException(status_code=409, detail="Parking spot is not available")
         return records.insert(

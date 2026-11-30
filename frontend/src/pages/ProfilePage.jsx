@@ -1,210 +1,69 @@
-import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import Navbar from '../components/Navbar'
+import { useApiResource } from '../api/useApiResource'
 import styles from './ProfilePage.module.css'
 
-const MOCK_USER = { firstName: 'Christopher', lastName: 'M', email: 'chris@example.com' }
-
-const PAST_BOOKINGS = [
-  {
-    id: 1,
-    title: 'Private Driveway — Downtown',
-    address: '142 Main St, Springfield',
-    date: 'Nov 10, 2026',
-    time: '9:00 AM – 12:00 PM',
-    total: 24,
-    type: 'Driveway',
-  },
-  {
-    id: 2,
-    title: 'Covered Spot Near Stadium',
-    address: '88 Park Ave, Springfield',
-    date: 'Oct 28, 2026',
-    time: '6:00 PM – 10:00 PM',
-    total: 48,
-    type: 'Covered',
-  },
-  {
-    id: 3,
-    title: 'Garage Spot — Midtown',
-    address: '500 Commerce Dr, Springfield',
-    date: 'Oct 5, 2026',
-    time: '8:00 AM – 5:00 PM',
-    total: 135,
-    type: 'Garage',
-  },
-]
-
-const TYPE_COLORS = {
-  Driveway: { bg: '#eff8ff', color: '#1a7fd4' },
-  Covered:  { bg: '#f0fdf4', color: '#16a34a' },
-  Lot:      { bg: '#fff7ed', color: '#ea580c' },
-  Garage:   { bg: '#faf5ff', color: '#9333ea' },
-}
-
 export default function ProfilePage() {
-  const navigate = useNavigate()
-  const [editing, setEditing] = useState(false)
-  const [firstName, setFirstName] = useState(MOCK_USER.firstName)
-  const [lastName, setLastName]   = useState(MOCK_USER.lastName)
-  const [email, setEmail]         = useState(MOCK_USER.email)
-  const [saved, setSaved]         = useState(false)
-  const [profilePic, setProfilePic] = useState(null)
-  const fileInputRef = useRef(null)
-
-  const handleSave = () => {
-    // TODO: PATCH /users/me with updated fields
-    setSaved(true)
-    setEditing(false)
-    setTimeout(() => setSaved(false), 3000)
-  }
-
-  const handlePicChange = (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = (ev) => setProfilePic(ev.target.result)
-    reader.readAsDataURL(file)
-  }
+  const account = useOutletContext()
+  const { name, email, is_owner: isHost, created_at: createdAt } = account.data
+  const initials = name.trim().split(/\s+/).filter(Boolean)
+  const history = useApiResource('/users/me/reservations')
+  const listings = useApiResource('/parking-spots', { authenticated: false })
+  const byId = new Map(listings.data?.map(spot => [spot.id, spot]))
+  const past = history.data?.filter(booking =>
+    booking.status === 'cancelled' || booking.status === 'completed',
+  )
 
   return (
     <div className={styles.page}>
-      <Navbar user={{ firstName, lastName, email }} />
-
+      <Navbar accountResource={account} />
       <main className={styles.main}>
         <div className={styles.layout}>
-        <div className={styles.card}>
-          {/* Avatar */}
-          <div className={styles.avatarWrapper} onClick={() => fileInputRef.current.click()} title="Change photo">
-            {profilePic ? (
-              <img src={profilePic} alt="Profile" className={styles.avatarImg} />
-            ) : (
-              <div className={styles.avatarCircle}>
-                {firstName[0]}{lastName[0]}
-              </div>
-            )}
-            <div className={styles.avatarOverlay}>📷</div>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            style={{ display: 'none' }}
-            onChange={handlePicChange}
-          />
-          <p className={styles.picHint}>Click photo to change</p>
-
-          <h1 className={styles.name}>{firstName} {lastName}</h1>
-          <p className={styles.emailLabel}>{email}</p>
-
-          {saved && (
-            <div className={styles.savedBanner}>✅ Profile updated!</div>
-          )}
-
-          <div className={styles.divider} />
-
-          {/* Fields */}
-          <div className={styles.fields}>
-            <div className={styles.field}>
-              <label className={styles.label}>First name</label>
-              {editing ? (
-                <input
-                  className={styles.input}
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                />
-              ) : (
-                <p className={styles.value}>{firstName}</p>
-              )}
+          <div className={styles.card}>
+            <div className={styles.avatarCircle} aria-hidden="true">
+              {initials[0]?.[0]}{initials.length > 1 && initials.at(-1)[0]}
             </div>
-
-            <div className={styles.field}>
-              <label className={styles.label}>Last name</label>
-              {editing ? (
-                <input
-                  className={styles.input}
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                />
-              ) : (
-                <p className={styles.value}>{lastName}</p>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label}>Email</label>
-              {editing ? (
-                <input
-                  className={styles.input}
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              ) : (
-                <p className={styles.value}>{email}</p>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label}>Password</label>
-              <p className={styles.value}>••••••••</p>
+            <h1 className={styles.name}>{name}</h1>
+            <p className={styles.emailLabel}>{email}</p>
+            <div className={styles.divider} />
+            <dl className={styles.fields}>
+              <div className={styles.field}><dt className={styles.label}>Name</dt><dd className={styles.value}>{name}</dd></div>
+              <div className={styles.field}><dt className={styles.label}>Email</dt><dd className={styles.value}>{email}</dd></div>
+              <div className={styles.field}><dt className={styles.label}>Account role</dt><dd className={styles.value}>{isHost ? 'Host and renter' : 'Renter'}</dd></div>
+              {createdAt && <div className={styles.field}><dt className={styles.label}>Member since</dt><dd className={styles.value}>{new Date(createdAt).toLocaleDateString()}</dd></div>}
+            </dl>
+            <div className={styles.divider} />
+            <div className={styles.actions}>
+              <Link className={styles.editBtn} to="/host">{isHost ? 'Host Dashboard' : 'Become a host'}</Link>
+              <Link className={styles.backBtn} to="/home">← Back to home</Link>
             </div>
           </div>
-
-          <div className={styles.divider} />
-
-          {/* Actions */}
-          <div className={styles.actions}>
-            {editing ? (
-              <>
-                <button className={styles.saveBtn} onClick={handleSave}>Save changes</button>
-                <button className={styles.cancelBtn} onClick={() => setEditing(false)}>Cancel</button>
-              </>
-            ) : (
-              <button className={styles.editBtn} onClick={() => setEditing(true)}>Edit profile</button>
-            )}
-            <button className={styles.backBtn} onClick={() => navigate('/home')}>← Back to home</button>
-          </div>
-        </div>
-
-        {/* Past Bookings */}
-        <div className={styles.pastSection}>
-          <h2 className={styles.pastTitle}>🅿 Past Bookings</h2>
-          {PAST_BOOKINGS.length === 0 ? (
-            <p className={styles.noPast}>No past bookings yet.</p>
-          ) : (
+          <section className={styles.pastSection}>
+            <h2 className={styles.pastTitle}>🅿 Past Bookings</h2>
+            {history.loading && <p role="status">Loading your booking history…</p>}
+            {history.error && <p role="alert">{history.error.message} <button onClick={history.reload}>Try again</button></p>}
+            {past?.length === 0 && <p className={styles.noPast}>No past bookings yet.</p>}
+            {past?.length > 0 && listings.error && <p role="status">Listing details are unavailable. <button onClick={listings.reload}>Try again</button></p>}
             <div className={styles.pastList}>
-              {PAST_BOOKINGS.map((b) => {
-                const typeStyle = TYPE_COLORS[b.type] ?? { bg: '#f1f5f9', color: '#475569' }
+              {past?.map(booking => {
+                const spot = byId.get(booking.spot_id)
                 return (
-                  <div key={b.id} className={styles.pastCard}>
+                  <div key={booking.id} className={styles.pastCard}>
                     <div className={styles.pastCardLeft}>
-                      <span
-                        className={styles.pastTypeBadge}
-                        style={{ background: typeStyle.bg, color: typeStyle.color }}
-                      >
-                        {b.type}
-                      </span>
-                      <p className={styles.pastCardTitle}>{b.title}</p>
-                      <p className={styles.pastCardAddress}>📍 {b.address}</p>
-                      <p className={styles.pastCardTime}>📅 {b.date} &nbsp;·&nbsp; 🕐 {b.time}</p>
+                      <span className={styles.pastTypeBadge}>{booking.status === 'cancelled' ? 'Cancelled' : 'Completed'}</span>
+                      <p className={styles.pastCardTitle}>{spot?.title || spot?.address || `Parking spot #${booking.spot_id}`}</p>
+                      {spot?.title && <p className={styles.pastCardAddress}>{spot.address}</p>}
+                      <p className={styles.pastCardTime}>{new Date(booking.start_time).toLocaleString()} – {new Date(booking.end_time).toLocaleString()}</p>
                     </div>
                     <div className={styles.pastCardRight}>
-                      <p className={styles.pastCardTotal}>${b.total}</p>
-                      <button
-                        className={styles.viewBtn}
-                        onClick={() => navigate(`/listing/${b.id}`)}
-                      >
-                        View spot
-                      </button>
+                      {booking.total_cost != null && <p className={styles.pastCardTotal}>${Number(booking.total_cost).toFixed(2)}</p>}
+                      <Link className={styles.viewBtn} to={`/listing/${booking.spot_id}`}>View spot</Link>
                     </div>
                   </div>
                 )
               })}
             </div>
-          )}
-        </div>
-
+          </section>
         </div>
       </main>
     </div>

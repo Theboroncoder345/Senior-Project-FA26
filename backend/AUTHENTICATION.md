@@ -209,15 +209,14 @@ and allows the `Authorization` header.
   and cannot log in. They cannot be claimed through registration. A credential
   migration/reset flow is still needed.
 - Legacy `GET /users` returns IDs, display names, and host roles. Email and account creation time are available through the authenticated profile.
-  Define user-directory permissions or remove public email exposure before deployment.
+  Define user-directory permissions and review public display-name exposure before deployment.
 - Registration lets users opt into the owner role; there is no owner verification
   or administrative approval flow.
 - There is no server-side logout/revocation endpoint, password reset, email
   verification, Google sign-in, or login rate limiting. Frontend sign-out only
   clears its stored token; a copied token remains valid until expiry.
 - Before public deployment, add HTTPS, abuse protection, production configuration,
-  and a review of client-side token storage/XSS exposure. These concerns are not
-  solved by replacing the in-memory lists with PostgreSQL.
+  and a review of client-side token storage and XSS exposure.
 
 `POST /auth/become-host` enables hosting for the authenticated account. Listing
 owners can pause or unpause their own spots using

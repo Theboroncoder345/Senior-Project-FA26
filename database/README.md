@@ -99,14 +99,11 @@ signup flow to demonstrate host and renter actions. The seed adds no
 reservations, so you can make a booking during the demo and repeat the same
 time-window search to show the listing disappearing.
 
-Newly seeded driveways share an illustrative, generated driveway photo bundled
-in the frontend. Other listings use HTTPS demo graphics from Placehold.co,
-which require internet access. Listing cards and detail show a parking
-placeholder when an image is missing or unavailable.
-Newly inserted demo listings include parking amenities where applicable.
+Demo listings use the illustrative driveway image bundled with the frontend.
+The frontend also renders older seeded placeholder URLs using the bundled image.
+Listing cards and detail show a placeholder when another image is unavailable.
+Rerunning the seed skips existing demo rows, preserving their IDs and fields.
 
-Rerunning the seed skips existing demo rows and leaves their IDs intact. The new
-photo and amenity examples appear on newly seeded rows.
 To restore the original demo data, remove it and load it again:
 
 ```sh

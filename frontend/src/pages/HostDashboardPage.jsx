@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
+import ParkingTypeField from '../components/ParkingTypeField'
 import ListingAddressInput from '../components/ListingAddressInput'
 import Navbar from '../components/Navbar'
 import PhotoEditor from '../components/PhotoEditor'
@@ -13,37 +14,25 @@ function formatTime(value) {
   return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-const MOCK_OWNER = { id: 1, name: 'Christopher M', email: 'chris@example.com', is_owner: true }
-const MOCK_HOST_LISTINGS = [
-  { id: 1, title: 'Private Driveway — Downtown',  address: '142 Main St, Springfield', price: 8,  available: true,  parking_type: 'Driveway' },
-  { id: 2, title: 'Covered Spot Near Stadium',     address: '88 Park Ave, Springfield',  price: 12, available: true,  parking_type: 'Covered'  },
-  { id: 5, title: 'Garage Spot — Midtown',         address: '500 Commerce Dr, Springfield', price: 15, available: false, parking_type: 'Garage' },
-]
-const MOCK_HOST_RESERVATIONS = [
-  { id: 1, spot_id: 1, start_time: '2026-12-10T09:00:00', end_time: '2026-12-10T12:00:00', status: 'active',    total_cost: 24  },
-  { id: 2, spot_id: 2, start_time: '2026-11-28T18:00:00', end_time: '2026-11-28T22:00:00', status: 'completed', total_cost: 48  },
-]
-
 export default function HostDashboardPage() {
-  const account = useApiResource('/auth/me')
-  const backendDown = Boolean(account.error)
-  const owner = account.data?.is_owner ? account.data : (backendDown ? MOCK_OWNER : null)
-  const listings = useApiResource(!backendDown && owner ? '/owners/me/parking-spots' : null)
-  const reservations = useApiResource(!backendDown && owner ? `/owners/${owner.id}/reservations` : null)
+  const account = useOutletContext()
+  const owner = account.data?.is_owner ? account.data : null
+  const listings = useApiResource(owner ? '/owners/me/parking-spots' : null)
+  const reservations = useApiResource(owner ? `/owners/${owner.id}/reservations` : null)
   const [editing, setEditing] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const signOut = useSignOut()
 
-  const spots = listings.data ?? (backendDown ? MOCK_HOST_LISTINGS : [])
-  const bookings = reservations.data ?? (backendDown ? MOCK_HOST_RESERVATIONS : [])
+  const spots = listings.data ?? []
+  const bookings = reservations.data ?? []
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
-  const upcoming = bookings.filter(booking => booking.status === 'active' && Date.parse(booking.start_time) > now)
+  const upcoming = bookings.filter(booking => booking.status === 'active' && Date.parse(booking.end_time) > now)
   const bookingValue = bookings.reduce((total, booking) =>
     total + (booking.status === 'cancelled' ? 0 : Math.round(Number(booking.total_cost ?? 0) * 100)), 0) / 100
   const reservationCounts = new Map()
@@ -113,7 +102,7 @@ export default function HostDashboardPage() {
         {owner && (
           <>
             <div className={styles.summaryRow}>
-              <SummaryCard icon="📅" label="Upcoming reservations" value={reservations.data ? upcoming.length : '—'} />
+              <SummaryCard icon="📅" label="Upcoming and in-progress reservations" value={reservations.data ? upcoming.length : '—'} />
               <SummaryCard icon="🏠" label="Active listings" value={listings.data ? spots.filter(spot => spot.available).length : '—'} />
               <SummaryCard icon="🏠" label="Paused listings" value={listings.data ? spots.filter(spot => !spot.available).length : '—'} />
               <SummaryCard icon="$" label="Booking value" value={reservations.data ? `$${bookingValue.toFixed(2)}` : '—'} />
@@ -122,12 +111,12 @@ export default function HostDashboardPage() {
               <div className={styles.left}>
                 <div className={styles.sectionHeader}><h2 className={styles.sectionTitle}>Reservations</h2></div>
                 {reservations.loading && <p role="status">Loading reservations…</p>}
-                {reservations.error && <p role="alert">{reservations.error.message}</p>}
+                {reservations.error && <p role="alert">{reservations.error.message} <button onClick={reservations.reload}>Try again</button></p>}
                 {reservations.data && (
                   <div className={styles.requestList}>
                     {bookings.length === 0 && <p className={styles.empty}>No reservations yet.</p>}
                     {bookings.map(booking => (
-                      <ReservationCard key={booking.id} booking={booking} address={addresses.get(booking.spot_id)} />
+                      <ReservationCard key={booking.id} booking={booking} now={now} address={addresses.get(booking.spot_id)} />
                     ))}
                   </div>
                 )}
@@ -138,7 +127,7 @@ export default function HostDashboardPage() {
                   <Link className={styles.addListingBtn} to="/listings/new">+ Add</Link>
                 </div>
                 {listings.loading && <p role="status">Loading listings…</p>}
-                {listings.error && <p role="alert">{listings.error.message}</p>}
+                {listings.error && <p role="alert">{listings.error.message} <button onClick={listings.reload}>Try again</button></p>}
                 {error && <p role="alert">{error}</p>}
                 {message && <p role="status">{message}</p>}
                 {listings.data && (
@@ -199,7 +188,7 @@ function SummaryCard({ icon, label, value }) {
   )
 }
 
-function ReservationCard({ booking, address }) {
+function ReservationCard({ booking, address, now }) {
   return (
     <div className={styles.requestCard}>
       <div className={styles.requestTop}>
@@ -214,7 +203,8 @@ function ReservationCard({ booking, address }) {
         </div>
       </div>
       <div className={styles.requestMeta}>
-        <span>{({ active: 'Upcoming', completed: 'Completed', cancelled: 'Cancelled' })[booking.status]}</span>
+        <span>{({ active: Date.parse(booking.end_time) <= now ? 'Completed'
+          : Date.parse(booking.start_time) <= now ? 'In progress' : 'Upcoming', completed: 'Completed', cancelled: 'Cancelled' })[booking.status]}</span>
         <span>{formatTime(booking.start_time)} – {formatTime(booking.end_time)}</span>
         {booking.total_cost != null && <span>Reservation total: ${Number(booking.total_cost).toFixed(2)}</span>}
       </div>
@@ -241,7 +231,10 @@ function ListingEditor({ spot, busy, onSave, onCancel }) {
     const longitude = fields.get('longitude')
     const address = fields.get('address').trim()
     const description = fields.get('description').trim()
+    const type = fields.get('parking-type')
+    const parkingType = (type === 'Other' ? fields.get('custom-parking-type') : type).trim()
     const errors = {}
+    if (type === 'Other' && !parkingType) errors.parkingType = 'Enter a custom parking type.'
     if (!address) errors.address = 'Enter an address.'
     if (!description) errors.description = 'Enter a description.'
     if (Boolean(latitude) !== Boolean(longitude)) errors.location = 'Enter both coordinates, or clear both.'
@@ -256,7 +249,7 @@ function ListingEditor({ spot, busy, onSave, onCancel }) {
       latitude: latitude ? Number(latitude) : null,
       longitude: longitude ? Number(longitude) : null,
       title: fields.get('title').trim() || null,
-      parking_type: fields.get('parking-type').trim() || null,
+      parking_type: parkingType || null,
       photo_urls: photos,
       amenities: fields.getAll('amenities'),
     })
@@ -278,7 +271,8 @@ function ListingEditor({ spot, busy, onSave, onCancel }) {
       {formErrors.description && <p role="alert">{formErrors.description}</p>}
       <label><input name="available" type="checkbox" defaultChecked={spot.available} /> Active</label>
       <label>Listing title <input name="title" maxLength={100} defaultValue={spot.title} /></label>
-      <label>Parking type <input name="parking-type" maxLength={60} defaultValue={spot.parking_type} /></label>
+      <ParkingTypeField initialValue={spot.parking_type ?? ''} />
+      {formErrors.parkingType && <p role="alert">{formErrors.parkingType}</p>}
       <AmenityPicker selected={spot.amenities} />
       <PhotoEditor photos={photos} onChange={setPhotos} uploading={uploading} onUploading={setUploading} disabled={busy} />
       <label>Latitude <input name="latitude" type="number" min="-90" max="90" step="any" value={location.latitude}

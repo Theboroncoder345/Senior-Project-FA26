@@ -75,5 +75,6 @@ export async function apiRequest(path, { body, rawBody, authenticated = true, ..
 }
 
 export function photoSource(url) {
+  if (/^https:\/\/placehold\.co\/640x420\/[0-9a-f]{6}\/FFFFFF\/png\?text=Demo\+/i.test(url ?? '')) return '/demo-assets/driveway.jpg'
   return url?.startsWith('/uploads/') ? API_URL + url : url
 }

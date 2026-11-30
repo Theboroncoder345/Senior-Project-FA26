@@ -1,5 +1,6 @@
 import io
 import re
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from PIL import Image
@@ -149,14 +150,29 @@ def test_controlled_amenities(client, create_user, create_spot, auth_headers):
     assert client.get(path).json().get("amenities", []) == []
 
 
-def test_completed_reservation_cannot_be_cancelled_and_future_window_is_open(client, booking):
-    response = client.post("/reservations", json=booking | {
-        "start_time": "2000-01-01T10:00:00Z", "end_time": "2000-01-01T11:00:00Z",
-    })
-    assert response.status_code == 200
-    reservation = response.json()
+def test_completed_reservation_cannot_be_cancelled_and_future_window_is_open(client, booking, repository):
+    user_id = client.get("/auth/me").json()["id"]
+    with repository.transaction() as records:
+        reservation = records.insert("reservations", booking | {
+            "user_id": user_id,
+            "start_time": datetime(2000, 1, 1, 10, tzinfo=timezone.utc),
+            "end_time": datetime(2000, 1, 1, 11, tzinfo=timezone.utc),
+        })
+    assert client.get(f"/reservations/{reservation['id']}").json()["status"] == "completed"
     assert reservation["status"] == "completed"
     assert client.delete(f"/reservations/{reservation['id']}").status_code == 409
     window = {key: booking[key] for key in ("start_time", "end_time")}
     assert [spot["id"] for spot in client.get("/parking-spots", params=window).json()] == [booking["spot_id"]]
     assert client.post("/reservations", json=booking).json()["status"] == "active"
+
+
+@pytest.mark.parametrize("end_offset", [-1, 1])
+def test_rejects_past_start_without_storing_a_reservation(client, booking, end_offset):
+    now = datetime.now(timezone(timedelta(hours=-5)))
+    response = client.post("/reservations", json=booking | {
+        "start_time": (now - timedelta(hours=2)).isoformat(),
+        "end_time": (now + timedelta(hours=end_offset)).isoformat(),
+    })
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Choose a reservation that starts in the future"}
+    assert client.get("/reservations").json() == []

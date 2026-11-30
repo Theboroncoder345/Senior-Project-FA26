@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useApiResource, useSignOut } from '../api/useApiResource'
 import { hasAccessToken } from '../api/client'
 import styles from './Navbar.module.css'
 
 export default function Navbar({ accountResource }) {
+  const routeAccount = useOutletContext()
+  accountResource ??= routeAccount
   const [menuOpen, setMenuOpen] = useState(false)
   const localAccount = useApiResource(accountResource ? null : (hasAccessToken() ? '/auth/me' : null))
   const { data: account, error: accountError } = accountResource ?? localAccount
@@ -27,7 +29,7 @@ export default function Navbar({ accountResource }) {
         {/* Center links */}
         <div className={styles.links}>
           <Link to="/home" className={styles.link}>Find Parking</Link>
-          <Link to="/listings/new" className={styles.link}>List Your Space</Link>
+          <Link to={account?.is_owner ? "/listings/new" : account ? "/host" : "/login"} className={styles.link}>List Your Space</Link>
           <Link to="/bookings" className={styles.link}>My Bookings</Link>
         </div>
 
@@ -49,7 +51,7 @@ export default function Navbar({ accountResource }) {
                 <p className={styles.dropdownName}>{account?.name ?? 'User'}</p>
                 {account
                   ? <p className={styles.dropdownEmail}>{account.email}</p>
-                  : <p className={styles.dropdownEmail} role="status">{accountError?.message || 'Checking your login…'}</p>}
+                  : <p className={styles.dropdownEmail} role="status">{accountError?.message || (hasAccessToken() ? 'Checking your login…' : 'Guest')}</p>}
               </div>
               <div className={styles.dropdownDivider} />
               <Link to="/bookings" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
@@ -63,9 +65,9 @@ export default function Navbar({ accountResource }) {
                 {account?.is_owner ? 'Host Dashboard' : 'Become a host'}
               </Link>
               <div className={styles.dropdownDivider} />
-              <button className={styles.dropdownLogout} onClick={() => signOut()}>
+              {!hasAccessToken() ? <Link className={styles.dropdownItem} to="/login">Sign in</Link> : <button className={styles.dropdownLogout} onClick={() => signOut()}>
                 🚪 Sign out
-              </button>
+              </button>}
             </div>
           )}
         </div>

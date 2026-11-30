@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { apiRequest, clearAccessToken, hasAccessToken } from './client'
+import { apiRequest, clearAccessToken } from './client'
 
 export function useSignOut() {
   const navigate = useNavigate()
@@ -24,7 +24,7 @@ export function useApiResource(path, { authenticated = true } = {}) {
       })
       .catch(error => {
         if (controller.signal.aborted) return
-        if (authenticated && error.status === 401 && hasAccessToken()) signOut(error.message)
+        if (authenticated && error.status === 401) signOut(error.message)
         else setResult({ path, revision, error })
       })
     return () => controller.abort()
@@ -33,6 +33,7 @@ export function useApiResource(path, { authenticated = true } = {}) {
   const current = result?.path === path && result.revision === revision ? result : null
   return {
     data: current?.data,
+    previousData: result?.data,
     error: current?.error,
     loading: Boolean(path && !current),
     reload: () => setRevision(value => value + 1),

@@ -5,25 +5,12 @@ import { apiRequest } from '../api/client'
 import { useApiResource, useSignOut } from '../api/useApiResource'
 import styles from './BookingsPage.module.css'
 
-const TABS = ['All', 'Upcoming', 'Past', 'Cancelled']
-
-const MOCK_BOOKINGS = [
-  { id: 1, spot_id: 1, start_time: '2026-12-10T09:00:00', end_time: '2026-12-10T12:00:00', status: 'confirmed',  total_price: 24 },
-  { id: 2, spot_id: 2, start_time: '2026-11-28T18:00:00', end_time: '2026-11-28T22:00:00', status: 'completed',  total_price: 48 },
-  { id: 3, spot_id: 5, start_time: '2026-11-05T08:00:00', end_time: '2026-11-05T17:00:00', status: 'completed',  total_price: 135 },
-  { id: 4, spot_id: 4, start_time: '2026-10-20T10:00:00', end_time: '2026-10-20T14:00:00', status: 'cancelled',  total_price: 24 },
-]
-
-const MOCK_SPOTS = {
-  1: { address: '142 Main St, Springfield' },
-  2: { address: '88 Park Ave, Springfield' },
-  4: { address: '17 Oak Lane, Springfield' },
-  5: { address: '500 Commerce Dr, Springfield' },
-}
+const TABS = ['All', 'Upcoming', 'In progress', 'Completed', 'Cancelled']
 
 function bookingGroup(booking, now) {
   if (booking.status === 'cancelled') return 'Cancelled'
-  return booking.status === 'completed' || Date.parse(booking.end_time) <= now ? 'Past' : 'Upcoming'
+  return booking.status === 'completed' || Date.parse(booking.end_time) <= now ? 'Completed'
+    : Date.parse(booking.start_time) <= now ? 'In progress' : 'Upcoming'
 }
 
 function formatTime(value) {
@@ -47,7 +34,7 @@ export default function BookingsPage() {
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
-  const all = bookings.data ?? (bookings.error ? MOCK_BOOKINGS : [])
+  const all = bookings.data ?? []
   const groups = TABS.slice(1).map(tab => [tab, all.filter(booking => bookingGroup(booking, now) === tab).length])
   const visible = all.filter(booking =>
     activeTab === 'All' || bookingGroup(booking, now) === activeTab
@@ -98,13 +85,13 @@ export default function BookingsPage() {
           <>
             <Link className={styles.viewBtn} to="/bookings">← All bookings</Link>
             {(detail.loading || (detail.data && bookings.loading)) && <p role="status">Loading reservation…</p>}
-            {detail.error && <p role="alert">{detail.error.message}</p>}
+            {detail.error && <p role="alert">{detail.error.message} <button onClick={detail.reload}>Try again</button></p>}
             {detail.data && bookings.data && (
               all.some(booking => booking.id === detail.data.id)
                 ? <div className={styles.list}>{renderBooking(detail.data)}</div>
                 : <p role="alert">This reservation is outside your personal bookings.</p>
             )}
-            {bookings.error && <p role="alert">{bookings.error.message}</p>}
+            {bookings.error && <p role="alert">{bookings.error.message} <button onClick={bookings.reload}>Try again</button></p>}
           </>
         ) : (
           <>
@@ -122,7 +109,7 @@ export default function BookingsPage() {
               ))}
             </div>
             {bookings.loading && <p role="status">Loading bookings…</p>}
-            {bookings.error && bookings.data && (
+            {bookings.error && (
               <p role="alert">{bookings.error.message} <button type="button" onClick={bookings.reload}>Try again</button></p>
             )}
             {bookings.data && (visible.length > 0 ? (
@@ -175,7 +162,7 @@ function BookingCard({ booking, spot, group, onCancel, pending, showDetailsLink 
           {showDetailsLink && (
             <Link className={styles.viewBtn} to={`/bookings?reservation=${booking.id}`}>Details</Link>
           )}
-          {group === 'Upcoming' && (
+          {['Upcoming', 'In progress'].includes(group) && (
             <button type="button" className={styles.cancelBtn} disabled={pending !== null}
               onClick={() => onCancel(booking.id)}>
               {pending === booking.id ? 'Cancelling…' : 'Cancel'}
