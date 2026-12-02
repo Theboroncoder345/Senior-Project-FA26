@@ -13,10 +13,16 @@ import Navbar from './components/Navbar'
 import { hasAccessToken } from './api/client'
 import { useApiResource } from './api/useApiResource'
 
+const DEV_ACCOUNT = { data: null, loading: false, error: null, reload: () => {} }
+
 function ProtectedRoutes() {
   const signedIn = hasAccessToken()
   const account = useApiResource(signedIn ? '/auth/me' : null)
-  if (!signedIn) return <Navigate to="/login" replace />
+  // In dev mode allow skip-login bypass through all protected routes
+  if (!signedIn) {
+    if (import.meta.env.DEV) return <Outlet context={DEV_ACCOUNT} />
+    return <Navigate to="/login" replace />
+  }
   if (account.loading || account.error) return (
     <>
       <Navbar accountResource={account} />

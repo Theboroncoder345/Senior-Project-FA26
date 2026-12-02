@@ -12,6 +12,14 @@ import styles from './HomePage.module.css'
 
 const ParkingMap = lazy(() => import('../ParkingMap'))
 
+const MOCK_LISTINGS = [
+  { id: 1, title: 'Private Driveway — Downtown',    address: '142 Main St, Springfield',     price: 8,  parking_type: 'Driveway', available: true },
+  { id: 2, title: 'Covered Spot Near Stadium',       address: '88 Park Ave, Springfield',     price: 12, parking_type: 'Covered',  available: true },
+  { id: 4, title: 'Quiet Residential Driveway',      address: '17 Oak Lane, Springfield',     price: 6,  parking_type: 'Driveway', available: true },
+  { id: 5, title: 'Garage Spot — Midtown',           address: '500 Commerce Dr, Springfield', price: 15, parking_type: 'Garage',   available: true },
+  { id: 6, title: 'Driveway Near University',        address: '23 College Rd, Springfield',   price: 7,  parking_type: 'Driveway', available: true },
+]
+
 export default function HomePage() {
   const favorites = useFavorites()
   const [search, setSearch] = useState('')
@@ -35,7 +43,7 @@ export default function HomePage() {
   const query = search.trim().toLowerCase()
   const maxDistance = Number(filters.maxDistance)
 
-  const listingSource = listings.data ?? (listings.loading ? listings.previousData : undefined)
+  const listingSource = listings.data ?? (listings.loading ? listings.previousData : undefined) ?? (listings.error ? MOCK_LISTINGS : undefined)
 
   const filtered = useMemo(() => (listingSource ?? [])
     .map(spot => ({

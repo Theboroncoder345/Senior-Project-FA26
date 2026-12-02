@@ -11,6 +11,14 @@ import styles from './ListingPage.module.css'
 
 const ParkingMap = lazy(() => import('../ParkingMap'))
 
+const MOCK_LISTINGS = {
+  1: { id: 1, title: 'Private Driveway — Downtown',  address: '142 Main St, Springfield',     price: 8,  parking_type: 'Driveway', available: true,  description: 'A spacious private driveway just one block from downtown. Easy access, no tight turns.',          amenities: ['Well lit', 'Easy access', 'Near transit', 'Paved surface'] },
+  2: { id: 2, title: 'Covered Spot Near Stadium',     address: '88 Park Ave, Springfield',     price: 12, parking_type: 'Covered',  available: true,  description: 'Covered parking spot just two blocks from the stadium. Stay dry on game days.',                  amenities: ['Covered', 'Secure', 'Near stadium', 'Paved surface'] },
+  4: { id: 4, title: 'Quiet Residential Driveway',    address: '17 Oak Lane, Springfield',     price: 6,  parking_type: 'Driveway', available: true,  description: 'A calm quiet driveway on a residential street. Perfect for a few hours without downtown noise.', amenities: ['Quiet area', 'Easy access', 'Well lit'] },
+  5: { id: 5, title: 'Garage Spot — Midtown',         address: '500 Commerce Dr, Springfield', price: 15, parking_type: 'Garage',   available: true,  description: 'Indoor garage spot in midtown. Best for overnight or long-term parking.',                        amenities: ['Indoor', 'Overnight ok', 'Security camera', 'Paved surface'] },
+  6: { id: 6, title: 'Driveway Near University',      address: '23 College Rd, Springfield',   price: 7,  parking_type: 'Driveway', available: true,  description: 'Convenient driveway just a short walk from campus.',                                            amenities: ['Near campus', 'Well lit', 'Easy access'] },
+}
+
 export default function ListingPage() {
   const { id } = useParams()
   return <ListingDetail key={id} id={id} />
@@ -19,7 +27,7 @@ export default function ListingPage() {
 function ListingDetail({ id }) {
   const navigate = useNavigate()
   const resource = useApiResource(`/parking-spots/${encodeURIComponent(id)}`, { authenticated: false })
-  const listing = resource.data
+  const listing = resource.data ?? (resource.error ? MOCK_LISTINGS[Number(id)] ?? null : null)
   const favorites = useFavorites()
   const signOut = useSignOut()
   const [params] = useSearchParams()

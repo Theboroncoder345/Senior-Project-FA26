@@ -7,6 +7,13 @@ import styles from './BookingsPage.module.css'
 
 const TABS = ['All', 'Upcoming', 'In progress', 'Completed', 'Cancelled']
 
+const MOCK_BOOKINGS = [
+  { id: 1, spot_id: 1, start_time: '2026-12-10T09:00:00', end_time: '2026-12-10T12:00:00', status: 'confirmed', total_price: 24  },
+  { id: 2, spot_id: 2, start_time: '2026-11-28T18:00:00', end_time: '2026-11-28T22:00:00', status: 'completed', total_price: 48  },
+  { id: 3, spot_id: 5, start_time: '2026-11-05T08:00:00', end_time: '2026-11-05T17:00:00', status: 'completed', total_price: 135 },
+  { id: 4, spot_id: 4, start_time: '2026-10-20T10:00:00', end_time: '2026-10-20T14:00:00', status: 'cancelled', total_price: 24  },
+]
+
 function bookingGroup(booking, now) {
   if (booking.status === 'cancelled') return 'Cancelled'
   return booking.status === 'completed' || Date.parse(booking.end_time) <= now ? 'Completed'
@@ -34,7 +41,7 @@ export default function BookingsPage() {
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
-  const all = bookings.data ?? []
+  const all = bookings.data ?? (bookings.error ? MOCK_BOOKINGS : [])
   const groups = TABS.slice(1).map(tab => [tab, all.filter(booking => bookingGroup(booking, now) === tab).length])
   const visible = all.filter(booking =>
     activeTab === 'All' || bookingGroup(booking, now) === activeTab
